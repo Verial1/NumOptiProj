@@ -78,7 +78,7 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_obj, x0, opts)
             break;
         end
 
-        % [Practical safeguard - not in lecture notes] Ensure a descent direction;
+        % Safeguard, not in lecture notes. Ensures a descent direction;
         % in practice, resetting to steepest descent prevents Armijo backtracking from stalling.
         if g' * d >= 0
             d = -g;
@@ -106,14 +106,16 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_obj, x0, opts)
             % Polak-Ribiere formula (classic lecture version)
             y = g_next - g;
             beta = (g_next' * y) / (g' * g);
-            % [Practical heuristic - not in lecture notes] PR+ truncation (max(0, beta))
-            % is commonly used in practice to prevent negative beta and poor directions.
+            % Practical heuristic, not in lecture notes!!! Should we use it?
+            % PR+ truncation (max(0, beta)) is commonly used in practice 
+            % to prevent negative beta and poor directions.
             % beta = max(0, beta);
         end
 
-        % [Practical heuristic - not in lecture notes] Periodic restart and Powell
-        % orthogonality check: in practice, clearing direction memory helps recover
-        % when inexact line search degrades conjugacy/orthogonality.
+        % Practical heuristic, not in lecture notes!!! Should we use it?
+        % Periodic restart and Powell orthogonality check: in practice, 
+        % clearing direction memory helps recover when inexact line search 
+        % degrades conjugacy/orthogonality.
         % if mod(iter, restart_freq) == 0 || (abs(g_next' * g) / (g_next_norm^2) >= 0.2)
         %     beta = 0;
         % end
