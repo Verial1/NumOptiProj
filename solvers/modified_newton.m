@@ -1,12 +1,12 @@
-function [x, f_val, stats] = modified_newton(f_obj, x0, opts)
+function [x, f_val, stats] = modified_newton(f_handle, x0, opts)
 % MODIFIED_NEWTON Solves unconstrained optimization problems using
 % Modified Newton method with Backtracking Line Search.
 %
-%   [x, f_val, stats] = modified_newton(f_obj, x0, opts)
+%   [x, f_val, stats] = modified_newton(f_handle, x0, opts)
 %
 %   Inputs:
-%       f_obj - Function handle returning function value, gradient, and Hessian:
-%               [f, g, H] = f_obj(x)
+%       f_handle - Function handle returning function value, gradient, and Hessian:
+%               [f, g, H] = f_handle(x)
 %       x0    - Initial point vector (n x 1)
 %       opts  - (Optional) Structure with solver options:
 %                   opts.tol       - Absolute gradient norm tolerance (default: 1e-6)
@@ -48,7 +48,7 @@ function [x, f_val, stats] = modified_newton(f_obj, x0, opts)
 
     % Initial evaluation
     x = x0(:); % Ensure column vector
-    [f_val, g, H] = f_obj(x);
+    [f_val, g, H] = f_handle(x);
     g_norm = norm(g);
 
     % Preallocate metrics history
@@ -111,7 +111,7 @@ function [x, f_val, stats] = modified_newton(f_obj, x0, opts)
         end
 
         % Perform line search using Backtracking with Armijo condition
-        [alpha, x_next, f_next, g_next, ~] = backtracking_armijo(f_obj, x, d, g, alpha0, rho, c1);
+        [alpha, x_next, f_next, g_next, ~] = backtracking_armijo(f_handle, x, d, g, alpha0, rho, c1);
 
         g_next_norm = norm(g_next);
         iter = iter + 1;
@@ -130,7 +130,7 @@ function [x, f_val, stats] = modified_newton(f_obj, x0, opts)
         g = g_next;
         g_norm = g_next_norm;
 
-        [~, ~, H] = f_obj(x);
+        [~, ~, H] = f_handle(x);
     end
 
     elapsed_time = toc;

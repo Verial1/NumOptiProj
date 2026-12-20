@@ -1,11 +1,11 @@
-function [x, f_val, stats] = nonlinear_conj_grad(f_obj, x0, opts)
+function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
 % NONLINEAR_CONJ_GRAD Solves unconstrained optimization problems using
 % Nonlinear Conjugate Gradient method (Fletcher-Reeves or Polak-Ribiere).
 %
-%   [x, f_val, stats] = nonlinear_conj_grad(f_obj, x0, opts)
+%   [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
 %
 %   Inputs:
-%       f_obj - Function handle returning function value and gradient: [f, g] = f_obj(x)
+%       f_handle - Function handle returning function value and gradient: [f, g] = f_handle(x)
 %       x0    - Initial point vector (n x 1)
 %       opts  - (Optional) Structure with solver options:
 %                   opts.method       - 'PR' (Polak-Ribiere, default) or 'FR' (Fletcher-Reeves)
@@ -47,7 +47,7 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_obj, x0, opts)
 
     % Initial evaluation
     x = x0(:); % Ensure column vector
-    [f_val, g] = f_obj(x);
+    [f_val, g] = f_handle(x);
     g_norm = norm(g);
 
     % Initial search direction: steepest descent
@@ -85,7 +85,7 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_obj, x0, opts)
         end
 
         % Perform line search using Backtracking with Armijo condition
-        [alpha, x_next, f_next, g_next, ~] = backtracking_armijo(f_obj, x, d, g, alpha0, rho, c1);
+        [alpha, x_next, f_next, g_next, ~] = backtracking_armijo(f_handle, x, d, g, alpha0, rho, c1);
 
         g_next_norm = norm(g_next);
         iter = iter + 1;
