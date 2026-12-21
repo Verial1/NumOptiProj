@@ -139,7 +139,11 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
     stats.time        = elapsed_time;
     stats.f_hist      = f_hist(1:iter + 1);
     stats.g_norm_hist = g_norm_hist(1:iter + 1);
-    stats.path        = path_hist(:, 1:iter + 1);
+    if save_path
+        stats.path    = path_hist(:, 1:iter + 1);
+    else
+        stats.path    = [];
+    end
 end
 
 % Local helper function to set options with fallback default values
