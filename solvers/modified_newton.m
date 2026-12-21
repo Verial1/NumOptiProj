@@ -11,7 +11,7 @@ function [x, f_val, stats] = modified_newton(f_handle, x0, opts)
 %       opts  - (Optional) Structure with solver options:
 %                   opts.tol       - Absolute gradient norm tolerance (default: 1e-6)
 %                   opts.max_iters - Maximum iterations (default: 1000)
-%                   opts.tau0      - Initial regularization parameter tau (default: 1e-3)
+%                   opts.beta      - Initial regularization parameter tau (default: 1e-3)
 %                   opts.beta      - Expansion factor for tau if H is not positive definite (default: 2.0)
 %                   opts.alpha0    - Initial step length for backtracking (default: 1.0)
 %                   opts.rho       - Backtracking contraction factor (default: 0.5)
@@ -36,8 +36,7 @@ function [x, f_val, stats] = modified_newton(f_handle, x0, opts)
     n = length(x0);
     tol       = get_opt(opts, 'tol', 1e-6);
     max_iters = get_opt(opts, 'max_iters', 1000);
-    tau0      = get_opt(opts, 'tau0', 1e-3);
-    beta      = get_opt(opts, 'beta', 2.0);
+    beta      = get_opt(opts, 'beta', 1e-3);
     alpha0    = get_opt(opts, 'alpha0', 1.0);
     rho       = get_opt(opts, 'rho', 0.5);
     c1        = get_opt(opts, 'c1', 1e-4);
@@ -86,9 +85,9 @@ function [x, f_val, stats] = modified_newton(f_handle, x0, opts)
             % Matrix H is not positive definite; compute initial shift tau
             min_diag = min(diag(H));
             if min_diag <= 0
-                tau = max(tau0, -min_diag + tau0);
+                tau = max(beta, -min_diag + beta);
             else
-                tau = tau0;
+                tau = beta;
             end
 
             % Increase tau exponentially until H + tau * I is positive definite
@@ -98,7 +97,7 @@ function [x, f_val, stats] = modified_newton(f_handle, x0, opts)
                 if p_chol == 0
                     break;
                 end
-                tau = max(tau * beta, 1e-3);
+                tau = max(tau * 2, beta);
             end
         end
 
