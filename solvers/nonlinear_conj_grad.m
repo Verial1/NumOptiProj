@@ -16,6 +16,16 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
 %                   opts.rho          - Backtracking contraction factor (default: 0.5)
 %                   opts.c1           - Armijo condition parameter (default: 1e-4)
 %                   opts.save_path    - Save trajectory history x (default: false)
+%                   opts.precond      - Preconditioner: 'none' (default), 'diag'
+%                                       (|diagonal of the Hessian|), 'ichol'
+%                                       (incomplete Cholesky of the Hessian at x0),
+%                                       'laplace2' (M = T^2, T = 1D discrete Laplacian)
+%                   opts.precond_refresh - Rebuild M every this many iterations
+%                                       (default: 1 for 'diag', never otherwise)
+%                   opts.delta        - Lower bound on |H_kk| for 'diag' (default: 1e-6)
+%
+%   With a preconditioner, f_handle must also return the Hessian as a third
+%   output: [f, g, H] = f_handle(x).
 %
 %   Outputs:
 %       x     - Final minimizer point vector
@@ -41,6 +51,13 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
     rho          = get_opt(opts, 'rho', 0.5);
     c1           = get_opt(opts, 'c1', 1e-4);
     save_path    = get_opt(opts, 'save_path', false);
+    precond      = get_opt(opts, 'precond', 'none');
+    delta        = get_opt(opts, 'delta', 1e-6);
+    if strcmp(precond, 'diag')
+        refresh = get_opt(opts, 'precond_refresh', 1);
+    else
+        refresh = get_opt(opts, 'precond_refresh', Inf);
+    end
 
     % Start execution timer
     tic;
@@ -50,8 +67,12 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
     [f_val, g] = f_handle(x);
     g_norm = norm(g);
 
-    % Initial search direction: steepest descent
-    d = -g;
+    % Preconditioner: apply_Minv(g) returns M^{-1} g (identity if 'none')
+    apply_Minv = build_precond(precond, f_handle, x, delta);
+    z = apply_Minv(g);
+
+    % Initial search direction: (preconditioned) steepest descent
+    d = -z;
 
     % Preallocate metrics history
     f_hist      = zeros(max_iters + 1, 1);
@@ -81,7 +102,7 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
         % Safeguard, not in lecture notes. Ensures a descent direction;
         % in practice, resetting to steepest descent prevents Armijo backtracking from stalling.
         if g' * d >= 0
-            d = -g;
+            d = -z;
         end
 
         % Perform line search using Backtracking with Armijo condition
@@ -98,14 +119,20 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
             path_hist(:, iter + 1) = x_next;
         end
 
+        % Refresh the preconditioner if due, then precondition the new gradient
+        if isfinite(refresh) && mod(iter, refresh) == 0
+            apply_Minv = build_precond(precond, f_handle, x_next, delta);
+        end
+        z_next = apply_Minv(g_next);
+
         % Compute beta parameter for Conjugate Direction update
+        % (with M = I these are the standard formulas)
         if strcmp(method, 'FR')
             % Fletcher-Reeves formula
-            beta = (g_next' * g_next) / (g' * g);
+            beta = (g_next' * z_next) / (g' * z);
         else
             % Polak-Ribiere formula (classic lecture version)
-            y = g_next - g;
-            beta = (g_next' * y) / (g' * g);
+            beta = (g_next' * (z_next - z)) / (g' * z);
             % Practical heuristic, not in lecture notes!!! Should we use it?
             % PR+ truncation (max(0, beta)) is commonly used in practice 
             % to prevent negative beta and poor directions.
@@ -121,12 +148,13 @@ function [x, f_val, stats] = nonlinear_conj_grad(f_handle, x0, opts)
         % end
 
         % Update search direction: d_{k+1} = -g_{k+1} + beta * d_k
-        d = -g_next + beta * d;
+        d = -z_next + beta * d;
 
         % Prepare variables for next iteration
         x      = x_next;
         f_val  = f_next;
         g      = g_next;
+        z      = z_next;
         g_norm = g_next_norm;
     end
 
@@ -152,5 +180,48 @@ function val = get_opt(opts, field, default_val)
         val = opts.(field);
     else
         val = default_val;
+    end
+end
+% Local helper: builds a function handle computing M^{-1} * v
+function apply_Minv = build_precond(type, f_handle, x, delta)
+    n = length(x);
+    switch type
+        case 'none'
+            apply_Minv = @(v) v;
+
+        case 'diag'
+            % Diagonal of |H|, bounded away from zero to stay positive definite
+            [~, ~, H] = f_handle(x);
+            m = max(abs(full(diag(H))), delta);
+            apply_Minv = @(v) v ./ m;
+
+        case 'ichol'
+            % Incomplete Cholesky of the Hessian, M = L*L'. Increase the
+            % diagonal compensation until the factorization succeeds.
+            [~, ~, H] = f_handle(x);
+            H = sparse((H + H') / 2);
+            L = [];
+            for diagcomp = [0, 1e-8, 1e-6, 1e-4, 1e-2, 1e-1, 1]
+                try
+                    L = ichol(H, struct('type', 'nofill', 'diagcomp', diagcomp));
+                    break;
+                catch
+                end
+            end
+            if isempty(L)
+                error('nonlinear_conj_grad: ichol failed for every diagonal compensation.');
+            end
+            apply_Minv = @(v) L' \ (L \ v);
+
+        case 'laplace2'
+            % M = T^2, T = tridiag(1,-2,1): Cholesky of -T computed once
+            e = ones(n, 1);
+            A = spdiags([-e, 2*e, -e], -1:1, n, n);
+            L = chol(A, 'lower');
+            solveA = @(v) L' \ (L \ v);
+            apply_Minv = @(v) solveA(solveA(v));
+
+        otherwise
+            error('nonlinear_conj_grad: unknown preconditioner "%s".', type);
     end
 end
