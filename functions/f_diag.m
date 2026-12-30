@@ -19,7 +19,7 @@ function [f, g, H] = f_diag(x, p)
     if nargin < 2   % if number of input argument <2, default to p = 5
         p = 5; % Default parameter value if not specified
     end
-
+    
     n = length(x);
     i_vec = (1:n)'; % Column vector of indices 1 to n
 
